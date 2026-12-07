@@ -6,6 +6,7 @@
 #include "Sound/SoundBase.h"
 #include "TULeaderboard.h"
 #include "TUWidgets.h"
+#include "TUSession.h"
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
 #include "TimerManager.h"
@@ -33,7 +34,7 @@ void ATUMenuGameMode::BeginPlay()
 	{
 		TWeakObjectPtr<UTUMenuWidget> WeakMenu(Menu);
 		LB->CheckVersion(FTUVersionChecked::CreateLambda([WeakMenu](const FString& V) { if (WeakMenu.IsValid()) { WeakMenu->ShowNewVersion(V); } }));
-		LB->FetchRecords(FTURecordsLoaded());
+		LB->FetchRecords(TEXT("trackAlpine"), FTURecordsLoaded());
 	}
 
 	// headless validation (-TUAutoDrive): screenshot of the menu, then the leaderboard, then quit
@@ -48,12 +49,11 @@ void ATUMenuGameMode::BeginPlay()
 		GetWorldTimerManager().SetTimer(H4, [] { FGenericPlatformMisc::RequestExit(false); }, 8.f, false);
 	}
 
-	// Music.cs: menu music (Starset - MONSTER)
-	if (!(LB && LB->bMusicMuted))
+	// Music.cs: menu music (Starset - MONSTER) - quiet and faded in
+	const UTUSession* Session = GetGameInstance()->GetSubsystem<UTUSession>();
+	if (!(Session && Session->bMusicMuted))
 	{
-		if (USoundBase* S = LoadObject<USoundBase>(nullptr, TEXT("/Game/TU/Audio/Music_Menu.Music_Menu")))
-		{
-			UGameplayStatics::SpawnSound2D(this, S, 0.35f);
-		}
+		UTUSession::StartMusic(this, TEXT("Music_Menu"));
 	}
+
 }

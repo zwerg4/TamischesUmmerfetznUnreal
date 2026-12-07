@@ -46,6 +46,7 @@ public:
 	void SetCountdown(const FString& Text, bool bVisible);
 	void ShowFinish(const FString& Label, bool bAskForName);
 	void SetMuteIcon(bool bMuted);
+	void SetLapInfo(const FString& Text);
 
 protected:
 	virtual void BuildTree(UCanvasPanel* Root) override;
@@ -66,6 +67,8 @@ protected:
 	UPROPERTY() TObjectPtr<UTextBlock> SpeedLabel;
 	UPROPERTY() TObjectPtr<UTextBlock> BoostLabel;
 	UPROPERTY() TObjectPtr<UTextBlock> CountdownText;
+	UPROPERTY() TObjectPtr<UTextBlock> GearLabel;
+	UPROPERTY() TObjectPtr<UTextBlock> LapLabel;
 	UPROPERTY() TObjectPtr<UTextBlock> NewWRLabel;
 	UPROPERTY() TObjectPtr<UEditableTextBox> WRInput;
 	UPROPERTY() TObjectPtr<UButton> WRSubmit;
@@ -88,14 +91,21 @@ protected:
 	virtual void NativeConstruct() override;
 
 	UFUNCTION() void OnPlay();
+	UFUNCTION() void OnPlayEaster();
+	UFUNCTION() void OnCar();
+	UFUNCTION() void OnNextTrack();
 	UFUNCTION() void OnLeaderboard();
 	UFUNCTION() void OnQuit();
 	UFUNCTION() void OnCloseUpdate();
 	void FillLeaderboard();
+	void RefreshCarLabel();
 
 	UPROPERTY() TObjectPtr<UCanvasPanel> LeaderboardPanel;
 	UPROPERTY() TObjectPtr<UCanvasPanel> UpdatePanel;
 	UPROPERTY() TObjectPtr<UTextBlock> UpdateText;
+	UPROPERTY() TObjectPtr<UTextBlock> CarLabel;
+	UPROPERTY() TObjectPtr<UTextBlock> TrackLabel;
+	UPROPERTY() TObjectPtr<UTextBlock> StatusLabel;
 	UPROPERTY() TArray<TObjectPtr<UTextBlock>> TimeLabels;
 	UPROPERTY() TArray<TObjectPtr<UTextBlock>> NameLabels;
 };

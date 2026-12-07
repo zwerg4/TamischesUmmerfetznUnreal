@@ -5,6 +5,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "TUDrivable.h"
 #include "TUVehiclePawn.generated.h"
 
 class UBoxComponent;
@@ -33,7 +34,7 @@ struct FTUWheel
 };
 
 UCLASS()
-class TAMISCHESUMMERFETZN_API ATUVehiclePawn : public APawn
+class TAMISCHESUMMERFETZN_API ATUVehiclePawn : public APawn, public ITUDrivable
 {
 	GENERATED_BODY()
 
@@ -47,7 +48,11 @@ public:
 		FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
 
 	// --- values read by the HUD (same meaning as in Unity) ---
-	UFUNCTION(BlueprintPure) float GetSpeedKmh() const { return SpeedKmh; }
+	virtual float GetSpeedKmh() const override { return SpeedKmh; }
+	virtual float GetBoostPercent() const override { return PowerShift; }
+	virtual int32 GetGearForHud() const override { return CurrentGear; }
+	virtual void SetAutopilot(bool bEnabled, float Throttle, float SteerIn) override { bAutopilot = bEnabled; AutoThrottle = Throttle; AutoSteer = SteerIn; }
+	virtual void ResetToTrack() override { ResetCar(); }
 	UFUNCTION(BlueprintPure) float GetPowerShift() const { return PowerShift; }
 	UFUNCTION(BlueprintPure) int32 GetCurrentGear() const { return CurrentGear; }
 	UFUNCTION(BlueprintPure) float GetMotorRPM() const { return MotorRPM; }
@@ -154,5 +159,8 @@ protected:
 
 	// automated test drive (-TUAutoDrive on the command line), used for headless validation
 	bool bAutoDrive = false;
+	bool bAutopilot = false;
+	float AutoThrottle = 0.f;
+	float AutoSteer = 0.f;
 	float AutoLogTimer = 0.f;
 };

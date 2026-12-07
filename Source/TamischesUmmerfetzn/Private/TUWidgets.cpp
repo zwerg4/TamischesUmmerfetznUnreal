@@ -13,7 +13,8 @@
 #include "Styling/CoreStyle.h"
 #include "TURaceGameMode.h"
 #include "TUMenuGameMode.h"
-#include "TUVehiclePawn.h"
+#include "TUDrivable.h"
+#include "TUSession.h"
 #include "TULeaderboard.h"
 
 namespace TUUI
@@ -121,7 +122,7 @@ void UTURaceHUD::BuildTree(UCanvasPanel* Root)
 	MakeImage(Root, LoadUITexture(TEXT("logo200x201Easter")), BL, FVector2D(72.38f, 74.f), FVector2D(150.f, 150.f));
 
 	// speed / boost (bottom right)
-	MakeImage(Root, nullptr, BR, FVector2D(-170.f, 33.5f), FVector2D(330.f, 56.f), FLinearColor(1.f, 1.f, 1.f, 0.35f));
+	MakeImage(Root, nullptr, BR, FVector2D(-200.f, 33.5f), FVector2D(390.f, 56.f), FLinearColor(1.f, 1.f, 1.f, 0.35f));
 	BoostLabel = MakeText(Root, TEXT("100%"), BR, FVector2D(-260.f, 33.57f), FVector2D(110.f, 54.f), 40, FLinearColor(0.1879f, 0.1768f, 0.2736f), true);
 	SpeedLabel = MakeText(Root, TEXT("0 km/h"), BR, FVector2D(-95.68f, 33.57f), FVector2D(190.f, 54.f), 40, FLinearColor(0.0577f, 0.0285f, 0.3019f), true);
 
@@ -141,6 +142,10 @@ void UTURaceHUD::BuildTree(UCanvasPanel* Root)
 	Menu->SetClickMethod(EButtonClickMethod::MouseDown);
 	Restart->SetClickMethod(EButtonClickMethod::MouseDown);
 	Mute->SetClickMethod(EButtonClickMethod::MouseDown);
+
+	// gear (left of boost) and lap info (top centre, v4 lap races)
+	GearLabel = MakeText(Root, TEXT("N"), BR, FVector2D(-360.f, 33.57f), FVector2D(60.f, 54.f), 40, FLinearColor(0.6f, 0.05f, 0.05f), true);
+	LapLabel = MakeText(Root, TEXT(""), FVector2D(0.5f, 1.f), FVector2D(0.f, -24.f), FVector2D(700.f, 40.f), 26, Cyan, true);
 
 	// countdown
 	CountdownText = MakeText(Root, TEXT("3"), C, FVector2D(0.5f, 28.1f), FVector2D(266.f, 201.f), 180, DarkRed, true);
@@ -165,10 +170,12 @@ void UTURaceHUD::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 	// SpeedOMeterManager.cs
 	if (APlayerController* PC = GetOwningPlayer())
 	{
-		if (const ATUVehiclePawn* Car = Cast<ATUVehiclePawn>(PC->GetPawn()))
+		if (const ITUDrivable* Car = Cast<ITUDrivable>(PC->GetPawn()))
 		{
 			SpeedLabel->SetText(FText::FromString(FString::Printf(TEXT("%d km/h"), FMath::FloorToInt(Car->GetSpeedKmh()))));
-			BoostLabel->SetText(FText::FromString(FString::Printf(TEXT("%d%%"), FMath::FloorToInt(Car->GetPowerShift()))));
+			BoostLabel->SetText(FText::FromString(FString::Printf(TEXT("%d%%"), FMath::FloorToInt(Car->GetBoostPercent()))));
+			const int32 Gear = Car->GetGearForHud();
+			GearLabel->SetText(FText::FromString(Gear > 0 ? FString::FromInt(Gear) : (Gear < 0 ? TEXT("R") : TEXT("N"))));
 		}
 	}
 }
@@ -190,6 +197,11 @@ void UTURaceHUD::SetWorldRecord(const FString& User, int32 Min, int32 Sec, float
 	WRMin->SetText(FText::FromString(FString::Printf(TEXT("%02d:"), Min)));
 	WRSec->SetText(FText::FromString(FString::Printf(TEXT("%02d."), Sec)));
 	WRMilli->SetText(FText::FromString(FString::FromInt(FMath::FloorToInt(Milli))));
+}
+
+void UTURaceHUD::SetLapInfo(const FString& Text)
+{
+	LapLabel->SetText(FText::FromString(Text));
 }
 
 void UTURaceHUD::SetCountdown(const FString& Text, bool bVisible)
@@ -248,38 +260,52 @@ void UTURaceHUD::OnSubmit()
 
 // ------------------------------------------------------------------------------------------------ main menu
 
+namespace TUMenu
+{
+	struct FTrackEntry { const TCHAR* Key; const TCHAR* Map; const TCHAR* Title; };
+	static const FTrackEntry Tracks[] = {
+		{ TEXT("trackAlpine"), TEXT("Track_Alpine"), TEXT("ALPINE RING  (v4)") },
+		{ TEXT("trackEaster"), TEXT("Track_Easter"), TEXT("EASTER CLASSIC") },
+	};
+}
+
 void UTUMenuWidget::BuildTree(UCanvasPanel* Root)
 {
 	using namespace TUUI;
 	const FVector2D C(0.5f, 0.5f), BottomCenter(0.5f, 0.f), BR(1, 0), BL(0, 0);
+	const FLinearColor ButtonBg(0.12f, 0.13f, 0.18f, 0.92f);
 
-	// background "Panel" (stretched) – gradient-ish dark backdrop
 	UImage* Bg = WidgetTree->ConstructWidget<UImage>();
-	Bg->SetColorAndOpacity(FLinearColor(0.05f, 0.09f, 0.16f, 1.f));
+	Bg->SetColorAndOpacity(FLinearColor(0.03f, 0.06f, 0.11f, 1.f));
 	UCanvasPanelSlot* BgSlot = Root->AddChildToCanvas(Bg);
 	BgSlot->SetAnchors(FAnchors(0, 0, 1, 1));
 	BgSlot->SetOffsets(FMargin(0));
 
-	MakeText(Root, TEXT("TAMISCHES UMMERFETZN"), FVector2D(0.5f, 1.f), FVector2D(0.f, -110.f), FVector2D(1000.f, 90.f), 64, ButtonYellow, true);
-	MakeText(Root, TEXT("Easter Edition"), FVector2D(0.5f, 1.f), FVector2D(0.f, -175.f), FVector2D(600.f, 40.f), 28, Cyan, true);
+	MakeText(Root, TEXT("TAMISCHES UMMERFETZN"), FVector2D(0.5f, 1.f), FVector2D(0.f, -100.f), FVector2D(1000.f, 90.f), 64, ButtonYellow, true);
+	MakeText(Root, TEXT("Version 4"), FVector2D(0.5f, 1.f), FVector2D(0.f, -165.f), FVector2D(600.f, 40.f), 28, Cyan, true);
 
-	UButton* Play = MakeButton(Root, TEXT("PLAY"), C, FVector2D(-1.f, 80.4f), FVector2D(202.f, 59.f), 40, ButtonYellow);
-	UButton* Leader = MakeButton(Root, TEXT("LEADERBOARD"), C, FVector2D(2.3f, 15.2f), FVector2D(342.6f, 59.f), 40, ButtonYellow);
-	UButton* Quit = MakeButton(Root, TEXT("QUIT"), BottomCenter, FVector2D(-1.f, 83.f), FVector2D(202.f, 59.f), 40, ButtonYellow);
-	for (UButton* B : { Play, Leader, Quit }) { B->SetBackgroundColor(FLinearColor(0.15f, 0.15f, 0.2f, 0.9f)); }
-	Play->OnClicked.AddDynamic(this, &UTUMenuWidget::OnPlay);
+	UButton* PlayAlpine = MakeButton(Root, TEXT("PLAY  ALPINE RING"), C, FVector2D(0.f, 135.f), FVector2D(440.f, 62.f), 40, ButtonYellow);
+	UButton* PlayEaster = MakeButton(Root, TEXT("PLAY  EASTER CLASSIC"), C, FVector2D(0.f, 62.f), FVector2D(440.f, 52.f), 30, ButtonYellow);
+	UTextBlock* CarText = nullptr;
+	UButton* Car = MakeButton(Root, TEXT(" "), C, FVector2D(0.f, -8.f), FVector2D(440.f, 52.f), 26, Cyan, &CarText);
+	CarLabel = CarText;
+	UButton* Leader = MakeButton(Root, TEXT("LEADERBOARD"), C, FVector2D(0.f, -78.f), FVector2D(440.f, 52.f), 30, ButtonYellow);
+	UButton* Quit = MakeButton(Root, TEXT("QUIT"), BottomCenter, FVector2D(0.f, 95.f), FVector2D(202.f, 52.f), 30, ButtonYellow);
+	for (UButton* B : { PlayAlpine, PlayEaster, Car, Leader, Quit }) { B->SetBackgroundColor(ButtonBg); }
+	PlayAlpine->OnClicked.AddDynamic(this, &UTUMenuWidget::OnPlay);
+	PlayEaster->OnClicked.AddDynamic(this, &UTUMenuWidget::OnPlayEaster);
+	Car->OnClicked.AddDynamic(this, &UTUMenuWidget::OnCar);
 	Leader->OnClicked.AddDynamic(this, &UTUMenuWidget::OnLeaderboard);
 	Quit->OnClicked.AddDynamic(this, &UTUMenuWidget::OnQuit);
 
 	MakeImage(Root, LoadUITexture(TEXT("logo200x201Easter")), BL, FVector2D(74.f, 75.f), FVector2D(150.f, 150.f));
 	const FLinearColor Orange(1.f, 0.778f, 0.429f);
-	MakeText(Root, TEXT("Version:"), BR, FVector2D(-140.f, 15.f), FVector2D(80.f, 30.f), 14, Orange);
-	MakeText(Root, UTULeaderboard::VersionNR, BR, FVector2D(-73.7f, 15.f), FVector2D(54.f, 30.f), 14, Orange);
+	MakeText(Root, FString::Printf(TEXT("Version: %s"), UTULeaderboard::VersionNR), BR, FVector2D(-110.f, 15.f), FVector2D(160.f, 30.f), 14, Orange);
 
-	MakeText(Root, TEXT("W/S or arrows: drive   A/D: steer   SPACE: handbrake   SHIFT: boost   G: reset car   C: camera   R: restart"),
-		BottomCenter, FVector2D(0.f, 20.f), FVector2D(1200.f, 30.f), 16, FLinearColor(0.8f, 0.8f, 0.8f), true);
+	MakeText(Root, TEXT("W/S or arrows: drive   A/D: steer   SPACE: handbrake   SHIFT: boost   G: back on track   C: camera   R: restart"),
+		BottomCenter, FVector2D(0.f, 28.f), FVector2D(1300.f, 30.f), 16, FLinearColor(0.8f, 0.8f, 0.8f), true);
 
-	// leaderboard panel
+	// leaderboard panel (per track)
 	LeaderboardPanel = WidgetTree->ConstructWidget<UCanvasPanel>();
 	UCanvasPanelSlot* LS = Root->AddChildToCanvas(LeaderboardPanel);
 	LS->SetAnchors(FAnchors(0.5f, 0.f, 0.5f, 1.f));
@@ -291,22 +317,31 @@ void UTUMenuWidget::BuildTree(UCanvasPanel* Root)
 	LBgS->SetAnchors(FAnchors(0, 0, 1, 1));
 	LBgS->SetOffsets(FMargin(0));
 
-	MakeText(LeaderboardPanel, TEXT("LEADERBOARD"), FVector2D(0.5f, 1.f), FVector2D(10.53f, -67.76f), FVector2D(628.f, 75.6f), 40, FLinearColor(0.632f, 0.478f, 0.0566f), true);
-	UButton* Back = MakeButton(LeaderboardPanel, TEXT("Back"), FVector2D(0.f, 1.f), FVector2D(62.9f, -80.8f), FVector2D(92.f, 34.f), 25, FLinearColor(0.6226f, 0.4907f, 0.0323f));
+	MakeText(LeaderboardPanel, TEXT("LEADERBOARD"), FVector2D(0.5f, 1.f), FVector2D(0.f, -60.f), FVector2D(628.f, 70.f), 40, FLinearColor(0.632f, 0.478f, 0.0566f), true);
+	UTextBlock* TrackText = nullptr;
+	UButton* TrackBtn = MakeButton(LeaderboardPanel, TEXT(" "), FVector2D(0.5f, 1.f), FVector2D(0.f, -125.f), FVector2D(420.f, 44.f), 24, Cyan, &TrackText);
+	TrackLabel = TrackText;
+	TrackBtn->SetBackgroundColor(ButtonBg);
+	TrackBtn->OnClicked.AddDynamic(this, &UTUMenuWidget::OnNextTrack);
+	UButton* Back = MakeButton(LeaderboardPanel, TEXT("Back"), FVector2D(0.f, 1.f), FVector2D(70.f, -60.f), FVector2D(100.f, 40.f), 25, FLinearColor(0.6226f, 0.4907f, 0.0323f));
+	Back->SetBackgroundColor(ButtonBg);
 	Back->OnClicked.AddDynamic(this, &UTUMenuWidget::OnLeaderboard);
-	const float RowY[11] = { 68.03f, 37.116f, 6.2018f, -24.712f, -55.626f, -86.54f, -117.45f, -148.36f, -179.27f, -210.18f, -241.09f };
-	MakeText(LeaderboardPanel, TEXT("Place"), C, FVector2D(-216.87f, RowY[0]), FVector2D(121.f, 31.f), 20, Yellow, true);
-	MakeText(LeaderboardPanel, TEXT("Time"), C, FVector2D(-48.95f, RowY[0]), FVector2D(144.5f, 31.f), 20, Yellow, true);
-	MakeText(LeaderboardPanel, TEXT("Username"), C, FVector2D(165.f, RowY[0]), FVector2D(260.f, 31.f), 20, Yellow, true);
+	StatusLabel = MakeText(LeaderboardPanel, TEXT(""), FVector2D(0.5f, 0.f), FVector2D(0.f, 40.f), FVector2D(700.f, 30.f), 16, FLinearColor(0.7f, 0.7f, 0.7f), true);
+
+	const float Top = 90.f, RowH = 34.f;
+	MakeText(LeaderboardPanel, TEXT("Place"), C, FVector2D(-230.f, Top), FVector2D(121.f, 31.f), 20, Yellow, true);
+	MakeText(LeaderboardPanel, TEXT("Time"), C, FVector2D(-60.f, Top), FVector2D(160.f, 31.f), 20, Yellow, true);
+	MakeText(LeaderboardPanel, TEXT("Username"), C, FVector2D(160.f, Top), FVector2D(300.f, 31.f), 20, Yellow, true);
 	for (int32 i = 1; i <= UTULeaderboard::NumRecords; ++i)
 	{
-		MakeText(LeaderboardPanel, FString::FromInt(i), C, FVector2D(-216.87f, RowY[i]), FVector2D(121.f, 31.f), 20, Yellow, true);
-		TimeLabels.Add(MakeText(LeaderboardPanel, TEXT("99:99.9"), C, FVector2D(-48.95f, RowY[i]), FVector2D(144.5f, 31.f), 20, Yellow, true));
-		NameLabels.Add(MakeText(LeaderboardPanel, TEXT("loading..."), C, FVector2D(165.f, RowY[i]), FVector2D(260.f, 31.f), 20, Yellow, true));
+		const float Y = Top - i * RowH;
+		MakeText(LeaderboardPanel, FString::FromInt(i), C, FVector2D(-230.f, Y), FVector2D(121.f, 31.f), 20, Yellow, true);
+		TimeLabels.Add(MakeText(LeaderboardPanel, TEXT("--:--.-"), C, FVector2D(-60.f, Y), FVector2D(160.f, 31.f), 20, Yellow, true));
+		NameLabels.Add(MakeText(LeaderboardPanel, TEXT("---"), C, FVector2D(160.f, Y), FVector2D(300.f, 31.f), 20, Yellow, true));
 	}
 	LeaderboardPanel->SetVisibility(ESlateVisibility::Collapsed);
 
-	// new version panel (VersionCheck.cs)
+	// new version panel (VersionCheck.cs) - only shown when Firebase is configured
 	UpdatePanel = WidgetTree->ConstructWidget<UCanvasPanel>();
 	UCanvasPanelSlot* US = Root->AddChildToCanvas(UpdatePanel);
 	US->SetAnchors(FAnchors(0.5f, 0.5f));
@@ -324,27 +359,41 @@ void UTUMenuWidget::BuildTree(UCanvasPanel* Root)
 	UButton* UCont = MakeButton(UpdatePanel, TEXT("CONTINUE"), C, FVector2D(120.f, -170.f), FVector2D(200.f, 56.f), 20, FLinearColor(1.f, 0.866f, 0.f));
 	UQuit->OnClicked.AddDynamic(this, &UTUMenuWidget::OnQuit);
 	UCont->OnClicked.AddDynamic(this, &UTUMenuWidget::OnCloseUpdate);
-	UQuit->SetBackgroundColor(FLinearColor(0.15f, 0.15f, 0.2f, 0.9f));
-	UCont->SetBackgroundColor(FLinearColor(0.15f, 0.15f, 0.2f, 0.9f));
+	UQuit->SetBackgroundColor(ButtonBg);
+	UCont->SetBackgroundColor(ButtonBg);
 	UpdatePanel->SetVisibility(ESlateVisibility::Collapsed);
 }
 
 void UTUMenuWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	RefreshCarLabel();
 	FillLeaderboard();
+}
+
+void UTUMenuWidget::RefreshCarLabel()
+{
+	const UTUSession* S = GetGameInstance()->GetSubsystem<UTUSession>();
+	CarLabel->SetText(FText::Format(FText::FromString(TEXT("CAR:  {0}")), UTUSession::CarName(S ? S->Car : ETUCarChoice::TrackDefault)));
 }
 
 void UTUMenuWidget::FillLeaderboard()
 {
+	UTUSession* S = GetGameInstance()->GetSubsystem<UTUSession>();
+	const FString Key = S ? S->MenuTrackKey : TEXT("trackAlpine");
+	for (const TUMenu::FTrackEntry& T : TUMenu::Tracks)
+	{
+		if (Key == T.Key) { TrackLabel->SetText(FText::FromString(FString::Printf(TEXT("<  %s  >"), T.Title))); }
+	}
 	if (UTULeaderboard* LB = GetGameInstance()->GetSubsystem<UTULeaderboard>())
 	{
-		const TArray<FTURecordEntry>& R = LB->GetRecords();
+		const TArray<FTURecordEntry>& R = LB->GetRecords(Key);
 		for (int32 i = 0; i < TimeLabels.Num() && i < R.Num(); ++i)
 		{
 			TimeLabels[i]->SetText(FText::FromString(R[i].TimeString()));
-			NameLabels[i]->SetText(FText::FromString(R[i].Username));
+			NameLabels[i]->SetText(FText::FromString(R[i].IsPlaceholder() ? TEXT("---") : R[i].Username));
 		}
+		StatusLabel->SetText(FText::FromString(LB->IsFirebaseEnabled() ? TEXT("online leaderboard (Firebase)") : TEXT("local leaderboard on this PC")));
 	}
 }
 
@@ -357,21 +406,46 @@ void UTUMenuWidget::ShowNewVersion(const FString& Version)
 
 void UTUMenuWidget::OnPlay()
 {
-	UGameplayStatics::OpenLevel(this, FName(TEXT("Track_Easter")));
+	UGameplayStatics::OpenLevel(this, FName(TUMenu::Tracks[0].Map));
+}
+
+void UTUMenuWidget::OnPlayEaster()
+{
+	UGameplayStatics::OpenLevel(this, FName(TUMenu::Tracks[1].Map));
+}
+
+void UTUMenuWidget::OnCar()
+{
+	if (UTUSession* S = GetGameInstance()->GetSubsystem<UTUSession>())
+	{
+		S->Car = (ETUCarChoice)(((int32)S->Car + 1) % 3);
+	}
+	RefreshCarLabel();
+}
+
+void UTUMenuWidget::OnNextTrack()
+{
+	if (UTUSession* S = GetGameInstance()->GetSubsystem<UTUSession>())
+	{
+		S->MenuTrackKey = S->MenuTrackKey == TUMenu::Tracks[0].Key ? TUMenu::Tracks[1].Key : TUMenu::Tracks[0].Key;
+	}
+	OnLeaderboard();
+	OnLeaderboard();   // re-open = refresh + fetch
 }
 
 void UTUMenuWidget::OnLeaderboard()
 {
-	// Leaderboard.ToggleLeaderboard()
 	const bool bShow = LeaderboardPanel->GetVisibility() == ESlateVisibility::Collapsed;
 	LeaderboardPanel->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	if (bShow)
 	{
 		FillLeaderboard();
-		if (UTULeaderboard* LB = GetGameInstance()->GetSubsystem<UTULeaderboard>())
+		UTULeaderboard* LB = GetGameInstance()->GetSubsystem<UTULeaderboard>();
+		const UTUSession* S = GetGameInstance()->GetSubsystem<UTUSession>();
+		if (LB && S)
 		{
 			TWeakObjectPtr<UTUMenuWidget> WeakThis(this);
-			LB->FetchRecords(FTURecordsLoaded::CreateLambda([WeakThis](bool) { if (WeakThis.IsValid()) { WeakThis->FillLeaderboard(); } }));
+			LB->FetchRecords(S->MenuTrackKey, FTURecordsLoaded::CreateLambda([WeakThis](bool) { if (WeakThis.IsValid()) { WeakThis->FillLeaderboard(); } }));
 		}
 	}
 }

@@ -31,7 +31,8 @@ void ATURaceTrigger::SetTriggerActive(bool bActive)
 
 void ATURaceTrigger::HandleOverlap(UPrimitiveComponent*, AActor* Other, UPrimitiveComponent*, int32, bool, const FHitResult&)
 {
-	if (!bIsActive || !Cast<ATUVehiclePawn>(Other)) { return; }
+	const APawn* Pawn = Cast<APawn>(Other);
+	if (!bIsActive || !Pawn || !Pawn->IsPlayerControlled()) { return; }
 	if (ATURaceGameMode* GM = GetWorld()->GetAuthGameMode<ATURaceGameMode>())
 	{
 		GM->OnRaceTrigger(this);

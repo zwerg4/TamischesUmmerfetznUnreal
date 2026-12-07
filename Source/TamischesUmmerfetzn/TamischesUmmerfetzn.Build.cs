@@ -8,7 +8,7 @@ public class TamischesUmmerfetzn : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine", "InputCore", "PhysicsCore",
-			"UMG", "Slate", "SlateCore", "HTTP", "Json", "JsonUtilities", "ProceduralMeshComponent"
+			"UMG", "Slate", "SlateCore", "HTTP", "Json", "JsonUtilities", "ProceduralMeshComponent", "ChaosVehicles", "PhysicsCore", "DeveloperSettings", "Landscape"
 		});
 	}
 }

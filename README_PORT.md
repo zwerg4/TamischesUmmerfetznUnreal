@@ -1,4 +1,28 @@
-# Tamisches Ummerfetzn – Unreal Engine 5.8 port
+# Tamisches Ummerfetzn – Unreal Engine 5.8
+
+## Version 4
+- **Alpine Ring** (`/Game/TU/Maps/Track_Alpine`): native Landscape (2 km, mountains with snow caps, lake,
+  1100 trees, runtime landscape grass), spline-built road (`ATURoadSpline`: asphalt with markings, kerbs in corners,
+  gravel shoulders, guardrails, start line), start gantry + opening barrier, 2 laps with sector checks.
+  Move the spline points of `AlpineRing_Road` in the editor and the road rebuilds.
+- **Sports car** (`ATUSportsCar`): Epic's SportsCar on Chaos Vehicle physics + boost, reset-to-track (G), 3 camera views (C).
+  Car choice in the menu (track default / sports / classic rally car).
+- **Leaderboards** per track, stored locally (`Saved/SaveGames/TU_Leaderboards.sav`, v3 Easter records are migrated).
+  Firebase is prepared: add to `Config/DefaultGame.ini`
+  ```
+  [/Script/TamischesUmmerfetzn.TULeaderboardSettings]
+  bUseFirebase=True
+  FirebaseDatabaseUrl=https://<your-db>.firebaseio.com
+  FirebaseAuth=
+  ```
+  Tables use the Unity JSON layout (`/<trackKey>.json` with min/sec/milli/username arrays); remote and local times are merged.
+- Music is mixed quieter and fades in.
+- Regenerate the track: `Tools/TrackV4/gen_track.py` (venv from Tools/UnityPort), then
+  `ue_build_v4.py assets map` via UnrealEditor-Cmd (see header of that script).
+- Smoke test: `UnrealEditor.exe TamischesUmmerfetzn.uproject /Game/TU/Maps/Track_Alpine -game -TUAutoDrive -TULaps=1`
+  (autopilot drives a lap, takes screenshots, quits).
+
+# Version 3 port notes
 
 Port of the Unity 2020.3 project (`tamischesummfetznALL-master`, Easter track) to Unreal.
 

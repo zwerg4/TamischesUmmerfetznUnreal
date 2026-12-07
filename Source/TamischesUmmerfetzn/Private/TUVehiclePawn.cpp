@@ -15,6 +15,7 @@
 #include "EngineUtils.h"
 #include "Engine/StaticMeshActor.h"
 #include "TURaceTrigger.h"
+#include "TURoadSpline.h"
 #include "TURaceGameMode.h"
 
 namespace TUVehicle
@@ -218,7 +219,8 @@ void ATUVehiclePawn::BeginPlay()
 	IdleAudio->SetVolumeMultiplier(0.6f);
 
 	CurTorque = CarPower;
-	bAutoDrive = FParse::Param(FCommandLine::Get(), TEXT("TUAutoDrive"));
+	// the classic self-test only makes sense on the Easter track (it teleports through its triggers)
+	bAutoDrive = FParse::Param(FCommandLine::Get(), TEXT("TUAutoDrive")) && TActorIterator<ATURaceTrigger>(GetWorld());
 	if (bAutoDrive)
 	{
 		FHitResult Hit;
@@ -242,8 +244,16 @@ void ATUVehiclePawn::BeginPlay()
 void ATUVehiclePawn::ResetCar()
 {
 	if (ResetCooldown > 0.f) { return; }
-	const FRotator Yaw(0.f, GetActorRotation().Yaw, 0.f);
-	SetActorLocationAndRotation(GetActorLocation() + FVector(0, 0, 150.f), Yaw, false, nullptr, ETeleportType::TeleportPhysics);
+	FRotator Yaw(0.f, GetActorRotation().Yaw, 0.f);
+	FVector Loc = GetActorLocation() + FVector(0, 0, 150.f);
+	for (TActorIterator<ATURoadSpline> It(GetWorld()); It; ++It)
+	{
+		const FTransform T = It->GetTrackTransformNear(GetActorLocation());
+		Yaw = FRotator(0.f, T.Rotator().Yaw, 0.f);
+		Loc = T.GetLocation() + FVector(0, 0, 180.f);
+		break;
+	}
+	SetActorLocationAndRotation(Loc, Yaw, false, nullptr, ETeleportType::TeleportPhysics);
 	Chassis->SetPhysicsLinearVelocity(FVector(0, 0, 250.f));
 	Chassis->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
 	ResetCooldown = 2.f;
@@ -303,7 +313,8 @@ void ATUVehiclePawn::ReadInput(float Dt)
 			if (ATURaceGameMode* GM = GetWorld()->GetAuthGameMode<ATURaceGameMode>()) { GM->RestartRace(); }
 		}
 	}
-	if (bAutoDrive) { RawThrottle = 1.f; RawSteer = 0.f; }
+	if (bAutopilot) { RawThrottle = AutoThrottle; RawSteer = AutoSteer; }
+	else if (bAutoDrive) { RawThrottle = 1.f; RawSteer = 0.f; }
 
 	RawThrottle = FMath::Clamp(RawThrottle, -1.f, 1.f);
 	RawSteer = FMath::Clamp(RawSteer, -1.f, 1.f);

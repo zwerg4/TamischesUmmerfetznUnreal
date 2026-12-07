@@ -25,3 +25,5 @@ __pycache__/
 # Developer folders
 Content/Developers/
 Content/Collections/
+Tools/TrackV4/out/
+Tools/TrackV4/*.log
