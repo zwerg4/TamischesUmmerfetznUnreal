@@ -1,0 +1,27 @@
+# Unreal build / cache output
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+*/Binaries/
+*/Intermediate/
+.vs/
+.vscode/
+.idea/
+*.sln
+*.VC.db
+*.opensdf
+*.suo
+*.sdf
+
+# Port tooling: local python env + regenerable extraction output (extract.py recreates it)
+Tools/UnityPort/.venv/
+Tools/UnityPort/out/
+Tools/UnityPort/*.log
+Tools/UnityPort/calib/result.json
+__pycache__/
+*.pyc
+
+# Developer folders
+Content/Developers/
+Content/Collections/
